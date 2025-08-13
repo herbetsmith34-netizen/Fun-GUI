@@ -1,0 +1,297 @@
+--=== LOCAL SCRIPT ===--
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+local defaultSpeed = humanoid.WalkSpeed
+local flying = false
+local flySpeed = 50
+local bodyVelocity, bodyGyro
+
+-- GUI Setup
+local screenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+screenGui.Name = "FunGUI"
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 300, 0, 50)
+mainFrame.Position = UDim2.new(0, 50, 0, 50)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+mainFrame.Parent = screenGui
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Text = "Fun GUI"
+title.Size = UDim2.new(1, -40, 0, 50)
+title.BackgroundColor3 = Color3.fromRGB(50,50,50)
+title.TextColor3 = Color3.fromRGB(255,255,255)
+title.Font = Enum.Font.SourceSansBold
+title.TextScaled = true
+title.Parent = mainFrame
+title.Active = true
+title.Selectable = true
+
+-- Collapse / Expand
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 40, 0, 50)
+toggleButton.Position = UDim2.new(1, -40, 0, 0)
+toggleButton.Text = "+"
+toggleButton.Font = Enum.Font.SourceSansBold
+toggleButton.TextColor3 = Color3.fromRGB(255,255,255)
+toggleButton.BackgroundColor3 = Color3.fromRGB(70,70,70)
+toggleButton.Parent = mainFrame
+
+local collapsed = true
+toggleButton.MouseButton1Click:Connect(function()
+    collapsed = not collapsed
+    if collapsed then
+        mainFrame.Size = UDim2.new(0, 300, 0, 50)
+        toggleButton.Text = "+"
+    else
+        mainFrame.Size = UDim2.new(0, 300, 0, 520)
+        toggleButton.Text = "-"
+    end
+end)
+
+-- Drag Functionality
+local dragging = false
+local dragInput, dragStart, startPos
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+-- Button Creator
+local function createButton(text, position, callback)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(0, 260, 0, 40)
+    button.Position = position
+    button.Text = text
+    button.Font = Enum.Font.SourceSans
+    button.TextColor3 = Color3.fromRGB(255,255,255)
+    button.BackgroundColor3 = Color3.fromRGB(70,70,70)
+    button.Parent = mainFrame
+
+    button.MouseEnter:Connect(function() button.BackgroundColor3 = Color3.fromRGB(100,100,100) end)
+    button.MouseLeave:Connect(function() button.BackgroundColor3 = Color3.fromRGB(70,70,70) end)
+    button.MouseButton1Click:Connect(function()
+        button.BackgroundColor3 = Color3.fromRGB(50,150,50)
+        wait(0.1)
+        button.BackgroundColor3 = Color3.fromRGB(70,70,70)
+        callback()
+    end)
+    return button
+end
+
+-- Tooltip Function
+local function addTooltip(button, text)
+    local tooltip = Instance.new("TextLabel")
+    tooltip.Size = UDim2.new(0, 200, 0, 40)
+    tooltip.BackgroundColor3 = Color3.fromRGB(60,60,60)
+    tooltip.TextColor3 = Color3.fromRGB(255,255,255)
+    tooltip.Text = text
+    tooltip.Font = Enum.Font.SourceSans
+    tooltip.TextScaled = true
+    tooltip.Visible = false
+    tooltip.ZIndex = 10
+    tooltip.Parent = screenGui
+
+    button.MouseEnter:Connect(function()
+        tooltip.Position = UDim2.new(0, button.AbsolutePosition.X + button.AbsoluteSize.X + 5,
+                                     0, button.AbsolutePosition.Y)
+        tooltip.Visible = true
+    end)
+    button.MouseLeave:Connect(function()
+        tooltip.Visible = false
+    end)
+end
+
+-- Buttons
+local flyButton = createButton("Toggle Fly", UDim2.new(0,20,0,60), function()
+    flying = not flying
+    if flying then
+        humanoid.PlatformStand = true
+        bodyVelocity = Instance.new("BodyVelocity")
+        bodyVelocity.MaxForce = Vector3.new(1e5,1e5,1e5)
+        bodyVelocity.Velocity = Vector3.new(0,0,0)
+        bodyVelocity.Parent = rootPart
+        bodyGyro = Instance.new("BodyGyro")
+        bodyGyro.MaxTorque = Vector3.new(1e5,1e5,1e5)
+        bodyGyro.CFrame = rootPart.CFrame
+        bodyGyro.Parent = rootPart
+        local conn
+        conn = RunService.RenderStepped:Connect(function()
+            if flying then
+                local move = Vector3.new(0,0,0)
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then move = move + workspace.CurrentCamera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then move = move - workspace.CurrentCamera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then move = move - workspace.CurrentCamera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then move = move + workspace.CurrentCamera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move = move + Vector3.new(0,1,0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then move = move - Vector3.new(0,1,0) end
+                if move.Magnitude > 0 then
+                    bodyVelocity.Velocity = move.Unit * flySpeed
+                    bodyGyro.CFrame = CFrame.new(rootPart.Position, rootPart.Position + move)
+                else
+                    bodyVelocity.Velocity = Vector3.new(0,0,0)
+                end
+            else
+                bodyVelocity:Destroy()
+                bodyGyro:Destroy()
+                humanoid.PlatformStand = false
+                conn:Disconnect()
+            end
+        end)
+    end
+end)
+addTooltip(flyButton, "Enable or disable flying (W/A/S/D + Space/Shift)")
+
+local speedButton = createButton("Toggle Speed", UDim2.new(0,20,0,110), function()
+    humanoid.WalkSpeed = humanoid.WalkSpeed == defaultSpeed and 100 or defaultSpeed
+end)
+addTooltip(speedButton, "Toggle super speed")
+
+local resetSpeedButton = createButton("Reset Speed", UDim2.new(0,20,0,160), function()
+    humanoid.WalkSpeed = defaultSpeed
+end)
+addTooltip(resetSpeedButton, "Reset speed to normal")
+
+local decalButton = createButton("Spam Decals", UDim2.new(0,20,0,210), function()
+    for i=1,20 do
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(5,5,1)
+        part.Position = rootPart.Position + Vector3.new(math.random(-10,10), math.random(1,10), math.random(-10,10))
+        part.Anchored = true
+        part.Parent = Workspace
+        local decal = Instance.new("Decal")
+        decal.Texture = "rbxassetid://1122334455"
+        decal.Parent = part
+    end
+end)
+addTooltip(decalButton, "Spawn multiple decals around you")
+
+local gearButton = createButton("Give Gear", UDim2.new(0,20,0,260), function()
+    local gear = ReplicatedStorage:FindFirstChild("ToolName")
+    if gear then
+        local clone = gear:Clone()
+        clone.Parent = player.Backpack
+    end
+end)
+addTooltip(gearButton, "Give yourself a tool from ReplicatedStorage")
+
+local zombieButton = createButton("Spawn Zombie", UDim2.new(0,20,0,310), function()
+    local zombie = ReplicatedStorage:FindFirstChild("Zombie")
+    if zombie then
+        local clone = zombie:Clone()
+        clone.Parent = Workspace
+        clone:SetPrimaryPartCFrame(rootPart.CFrame + Vector3.new(0,0,10))
+    end
+end)
+addTooltip(zombieButton, "Spawn a zombie in front of you")
+
+-- Instruction Panel
+local instructionFrame = Instance.new("Frame")
+instructionFrame.Size = UDim2.new(0, 260, 0, 120)
+instructionFrame.Position = UDim2.new(0, 20, 0, 360)
+instructionFrame.BackgroundColor3 = Color3.fromRGB(50,50,50)
+instructionFrame.Parent = mainFrame
+
+local instructionLabel = Instance.new("TextLabel")
+instructionLabel.Size = UDim2.new(1,0,1,0)
+instructionLabel.BackgroundTransparency = 1
+instructionLabel.TextColor3 = Color3.fromRGB(255,255,255)
+instructionLabel.Font = Enum.Font.SourceSans
+instructionLabel.TextScaled = true
+instructionLabel.Text = [[
+Hotkeys:
+W/A/S/D - Move (Fly)
+Space - Fly Up
+Left Shift - Fly Down
+GUI Buttons - Click to toggle features
+]]
+instructionLabel.Parent = instructionFrame
+
+-- Instruction Toggle Button
+local instrToggle = Instance.new("TextButton")
+instrToggle.Size = UDim2.new(0, 40, 0, 20)
+instrToggle.Position = UDim2.new(1, -40, 0, 360)
+instrToggle.Text = "-"
+instrToggle.Font = Enum.Font.SourceSansBold
+instrToggle.TextColor3 = Color3.fromRGB(255,255,255)
+instrToggle.BackgroundColor3 = Color3.fromRGB(70,70,70)
+instrToggle.Parent = mainFrame
+
+local instrCollapsed = false
+instrToggle.MouseButton1Click:Connect(function()
+    instrCollapsed = not instrCollapsed
+    instructionFrame.Visible = not instrCollapsed
+    instrToggle.Text = instrCollapsed and "+" or "-"
+end)
+
+-- Speed Slider
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Size = UDim2.new(0,260,0,20)
+speedLabel.Position = UDim2.new(0,20,0,410)
+speedLabel.BackgroundTransparency = 1
+speedLabel.TextColor3 = Color3.fromRGB(255,255,255)
+speedLabel.Text = "Speed: 16"
+speedLabel.Font = Enum.Font.SourceSans
+speedLabel.TextScaled = true
+speedLabel.Parent = mainFrame
+
+local speedSlider = Instance.new("Frame")
+speedSlider.Size = UDim2.new(0, 260, 0, 20)
+speedSlider.Position = UDim2.new(0,20,0,435)
+speedSlider.BackgroundColor3 = Color3.fromRGB(70,70,70)
+speedSlider.Parent = mainFrame
+
+local sliderButton = Instance.new("TextButton")
+sliderButton.Size = UDim2.new(0, 20, 1, 0)
+sliderButton.Position = UDim2.new(0,0,0,0)
+sliderButton.BackgroundColor3 = Color3.fromRGB(150,150,150)
+sliderButton.Text = ""
+sliderButton.Parent = speedSlider
+
+local sliding = false
+sliderButton.MouseButton1Down:Connect(function() sliding = true end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then sliding = false end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if sliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local pos = math.clamp(input.Position.X - speedSlider.AbsolutePosition.X, 0, speedSlider.AbsoluteSize.X)
+        sliderButton.Position = UDim2.new(0, pos-10, 0, 0)
+        local speedValue = math.floor((pos / speedSlider.AbsoluteSize.X) * 200)
+        humanoid.WalkSpeed = speedValue
+        speedLabel.Text = "Speed: "..speedValue
+    end
+end)
